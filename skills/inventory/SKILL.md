@@ -46,6 +46,20 @@ The mode determines which Phase 1 discovery sources are read, which Phase 6 outp
 
 ---
 
+## Never write secrets
+
+The output files get shared, so no credential may reach any of them, in any section:
+
+- **`env` blocks:** list the variable names only, never a value.
+- **Settings and config keys whose name contains** `key`, `token`, `secret`, `password`, `auth`, `credential`, `cookie` or `helper` (any case): write `•••` in place of the value.
+- **Objects and arrays:** list the key names, or the item count, never the contents.
+- **Hook commands and any other command or URL:** replace each credential with `•••`, such as a bearer token, `--api-key X`, `TOKEN=X`, `user:pass@host` or a long random string.
+- **MCP servers:** use only what `mcp-servers.py` prints (see [MCP servers](#mcp-servers)).
+
+When unsure whether a value is a secret, write `•••`.
+
+---
+
 ## Phase 1 — Discovery
 
 Read these files **in parallel** using the Read tool. If a file doesn't exist, skip it gracefully.
@@ -71,7 +85,7 @@ Read these files **in parallel** using the Read tool. If a file doesn't exist, s
 
 | Source file | Extract |
 |-------------|---------|
-| `.claude/settings.json` | `hooks` (all events + matchers), `mcpServers` (all entries — for each server, check if it has `toolSearch` or deferred tool configuration to determine loading strategy) |
+| `.claude/settings.json` | `hooks` (all events + matchers) |
 | `.claude/skills/*/SKILL.md` | Each skill's `name` and `description` from YAML frontmatter |
 | `.claude/agents/*.md` | Each agent's `name` and `description` from YAML frontmatter |
 | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` (project root) | Claude Code project instructions. Count lines for each that exists. For each, note whether it is a symlink to an `AGENTS.md` (Bash: `readlink <file>`) or imports one (see rule 4 in [Instruction file activation](#instruction-file-activation)). Do the same for these files in ancestor directories. |
@@ -108,6 +122,22 @@ A subdirectory `CLAUDE.local.md` follows the subdirectory `CLAUDE.md` rule. When
      - Otherwise: `[!] AGENTS.md ignored by Claude Code: CLAUDE.md present (instructionFiles = claude-md-or-agents-md)`.
    - At least one root or ancestor instruction file exists, but none of them is active: `[!] No project instructions load for Claude Code (instructionFiles = <mode>)`. If rule 5 applies and the mode is `claude-md-or-agents-md` or `claude-md-and-agents-md` (so the disabled plugin is the cause), use `[!] No project instructions load for Claude Code: AGENTS.md plugin disabled` instead.
 
+### MCP servers
+
+Claude Code reads MCP servers from `~/.claude.json` (user scope, and local scope under the project's path) and from `.mcp.json` in the project root (project scope). It ignores `mcpServers` in `settings.json`.
+
+List them with this script, run from the project root. Add `--global` in global mode, which lists user scope only:
+
+```bash
+python3 "<base directory of this skill>/mcp-servers.py"
+```
+
+It prints `name`, `scope`, `type`, `target` (package, command or host), `commandFound` (for the Phase 3 check) and `overriddenBy` (the scope whose server of the same name is used instead, or `null`). Copy any `[!]` line it prints to Validation.
+
+Do not open `~/.claude.json` or `.mcp.json` yourself: they can hold credentials, and `~/.claude.json` can be very large. If the script can't run, write "MCP servers: unable to list" in place of the table and continue.
+
+It does not cover servers that come from plugins, claude.ai connectors or managed settings.
+
 **Deferred tools enumeration:** At generation time, invoke `ToolSearch` with a broad query (e.g., `"*"` or `"list all"`) to enumerate currently deferred/lazy-loaded tools. For each tool returned, record its name, the MCP server it belongs to, and its description. If MCP servers are unavailable or ToolSearch returns an error, skip this step gracefully and note "Deferred tools: unable to query — MCP server unavailable" in the output.
 
 **Background monitoring detection:** Search for Monitor tool usage in project automations:
@@ -140,7 +170,7 @@ If `~/.claude/projects/<slug>/memory/` does not exist, skip this section entirel
 
 In project mode, after reading all three settings files (`~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`), compare their top-level keys. For any key that appears in more than one scope, record:
 - The key name
-- The value at each scope (or null if absent)
+- The value at each scope (or null if absent), written as [Never write secrets](#never-write-secrets) requires
 - Which scope provides the effective value (most specific wins: local > project > global)
 
 Skip this step entirely in global mode.
@@ -204,7 +234,7 @@ Tag every discovered item as `installed`, `custom`, or `blocked`:
 | Skill in `.claude/skills/` (project) | `custom` |
 | Agent in `.claude/agents/` (project) | `custom` |
 | Hook defined in user's `settings.json` (global or project, not from a plugin) | `custom` |
-| MCP server in project `.claude/settings.json` | `custom` by default |
+| MCP server listed by `mcp-servers.py` | `custom` by default |
 | MCP server known to come from a plugin (e.g., `github` from `github@claude-plugins-official`) | `installed` |
 | Memory file in `~/.claude/projects/<slug>/memory/` | `custom` |
 | Plugin listed in `~/.claude/plugins/blocklist.json` | `blocked` |
@@ -221,7 +251,7 @@ Check that every referenced automation actually exists on disk. Collect warnings
 | Skill SKILL.md exists | Confirm each discovered SKILL.md was readable | `[!] Skill file missing: <path>` |
 | Plugin not orphaned | Check for `.orphaned_at` file in plugin install dir | `[!] Plugin orphaned since <date>` |
 | Plugin dir exists | Verify install path from installed_plugins.json exists | `[!] Plugin directory not found: <path>` |
-| MCP command available | Use Bash: `command -v <cmd>` for npx/node/etc. | `[!] MCP command not available: <cmd>` |
+| MCP command available | `commandFound` is `false` in the `mcp-servers.py` output (`null` means not checked) | `[!] MCP command not available for server: <name>` |
 | Memory file not in index | Parse `MEMORY.md` links; check each `.md` file in `memory/` is referenced | `[!] Memory file not in MEMORY.md index: <filename>` |
 | Index references missing file | For each link in `MEMORY.md`, check the target file exists in `memory/` | `[!] MEMORY.md references missing file: <filename>` |
 | Instruction file activation | Apply the warning rules in [Instruction file activation](#instruction-file-activation) | `[!] AGENTS.md ignored by Claude Code: ...` and the other messages listed there |
@@ -354,6 +384,14 @@ Group skills by plugin for readability. Within each plugin group, list skills al
 |--------|--------|
 | {name} | {reason} |
 
+### MCP Servers
+
+(User-scope servers from `~/.claude.json`.)
+
+| Name | Type | Target | Origin | Loading | Overridden By |
+|------|------|--------|--------|---------|---------------|
+| {name} | {stdio/http/sse/ws} | {target} | {custom/installed} | {eager / deferred (N tools) / unknown} | {scope or "—"} |
+
 ### Settings
 
 - effortLevel: {value}
@@ -407,13 +445,16 @@ Sequence numbers continue from the global hooks for the same event type. Project
 
 ### MCP Servers
 
-| Name | Type | Package/URL | Origin | Loading |
-|------|------|-------------|--------|---------|
-| {name} | {npx/http/stdio} | {package or url} | {custom/installed} | {eager / deferred (N tools)} |
+(Project-scope servers from `.mcp.json` and local-scope servers from `~/.claude.json`.)
+
+| Name | Scope | Type | Target | Origin | Loading | Overridden By |
+|------|-------|------|--------|--------|---------|---------------|
+| {name} | {project/local} | {stdio/http/sse/ws} | {target} | {custom/installed} | {eager / deferred (N tools) / unknown} | {scope or "—"} |
 
 For the Loading column:
 - **eager** — all tools loaded into context immediately
 - **deferred (N tools)** — tools lazy-loaded via Tool Search; N is the count of deferred tools for this server
+- **unknown** — Tool Search was unavailable, or the server is overridden or not connected
 
 ### Deferred Tools
 
@@ -593,7 +634,7 @@ If `claude-md-management` plugin is installed (check `enabledPlugins`), append: 
 | Property | Value |
 |----------|-------|
 | Generated by | `inventory@local` plugin (custom) |
-| Schema version | 5 |
+| Schema version | 6 |
 | Kept fresh by | SessionStart hook (regenerates on config change or >24h stale) |
 | Gitignored | Yes — `.CLAUDE.inventory.md`, `.CLAUDE.inventory.json`, `.CLAUDE.inventory.hash` |
 | JSON sidecar | `.CLAUDE.inventory.json` (machine-readable) |
@@ -606,7 +647,7 @@ Write a machine-readable JSON sidecar to the project root with this structure:
 
 ```json
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "generated": "ISO-8601 timestamp",
   "generator": "inventory@local",
   "scopes": {
@@ -632,6 +673,9 @@ Write a machine-readable JSON sidecar to the project root with this structure:
       "blockedPlugins": [
         { "name": "...", "reason": "..." }
       ],
+      "mcpServers": [
+        { "name": "...", "scope": "user", "type": "...", "target": "...", "overriddenBy": null, "origin": "custom|installed", "loading": "eager|deferred|unknown", "deferredToolCount": 0 }
+      ],
       "settings": { "effortLevel": "..." }
     },
     "project": {
@@ -639,7 +683,7 @@ Write a machine-readable JSON sidecar to the project root with this structure:
         { "event": "...", "matcher": "...", "action": "...", "origin": "custom|installed", "order": 4 }
       ],
       "mcpServers": [
-        { "name": "...", "type": "...", "package": "...", "origin": "custom|installed", "loading": "eager|deferred", "deferredToolCount": 0 }
+        { "name": "...", "scope": "project|local", "type": "...", "target": "...", "overriddenBy": null, "origin": "custom|installed", "loading": "eager|deferred|unknown", "deferredToolCount": 0 }
       ],
       "skills": [
         { "name": "...", "origin": "custom|installed", "description": "..." }
@@ -748,6 +792,8 @@ Write a machine-readable JSON sidecar to the project root with this structure:
 }
 ```
 
+**Schema version 6** adds `scopes.global.mcpServers`, renames an MCP server's `package` to `target`, and adds its `scope` and `overriddenBy`.
+
 **Schema version 5** adds the `instructionFiles` object, adds `path` to `claudeMdQuality` (the active root file's relative path, e.g. `./AGENTS.md`), and adds `file`, `status` (`active` / `on_demand` / `inactive`), and `note` to each `claudeMdHierarchy` entry. A hierarchy entry's `file` is always the bare filename, exactly one of `CLAUDE.md`, `CLAUDE.local.md`, or `AGENTS.md`. Its location goes in `path`, including `.claude/` locations (e.g. `path` `./.claude/CLAUDE.md` with `file` `CLAUDE.md`). Hierarchy entries now include `AGENTS.md` and `CLAUDE.local.md` files and the `ancestor` scope. An `ancestor` entry's `path` is the file's absolute path, with forward slashes on every platform, a Windows drive written as `C:/`, and the home directory written as `~/` (e.g. `~/code/CLAUDE.md`, `/srv/CLAUDE.md`, `C:/srv/CLAUDE.md`). The `claudeMdQuality` and `claudeMdHierarchy` key names are kept for compatibility, though they now cover `AGENTS.md` too. `instructionFiles.modeSource` is `default`, `user_settings`, `conflict` (both `pluginConfigs` IDs are set and differ), or `invalid` (the value is not one of the four modes). In both of the last two cases, `mode` holds the mode used for activation. `activeRootFile` is the same value as `claudeMdQuality.path` (e.g. `./.claude/CLAUDE.md`), or `null` when no root file is active. `agentsMdIgnored` is `true` when a root or ancestor `AGENTS.md` exists and is `inactive` for any reason (a CLAUDE.md-family file is present, the mode is `claude-md` or `managed-only`, or the plugin is disabled), and `false` otherwise. `claudeMdQuality.exists` is `true` only when there is an active root file; when it is `false`, the other `claudeMdQuality` fields are omitted. `claudeMdQuality.lineCount` is the Length criterion's count of the scored content, so it can exceed the root file's own `claudeMdHierarchy` `lines`.
 
 ### 6c. Write `.CLAUDE.inventory.hash`
@@ -772,7 +818,7 @@ does not exist (skill installed without the plugin) or prints nothing, use Appro
 import glob, hashlib, os
 c = os.path.expanduser("~/.claude")
 out = bytearray()
-for f in [c + "/settings.json", c + "/plugins/installed_plugins.json", ".claude/settings.json"]:
+for f in [c + "/settings.json", c + "/plugins/installed_plugins.json", ".claude/settings.json", ".mcp.json"]:
     out += f"file:{f}\n".encode()
     if os.path.isfile(f):
         out += open(f, "rb").read()
@@ -861,7 +907,7 @@ If not found, append:
 - **No MCP servers configured:** MCP Servers table shows "No MCP servers configured." Deferred Tools sub-section omitted.
 - **ToolSearch unavailable at generation time:** Show MCP Servers table without Loading column data (or mark all as "unknown"). Show note instead of Deferred Tools table.
 - **All MCP servers use eager loading:** Omit the Deferred Tools sub-section. Loading column shows "eager" for all.
-- **Global mode:** Deferred Tools section is omitted (MCP servers are project-scoped).
+- **Global mode:** Deferred Tools section is omitted (it belongs to Project Scope). User-scope MCP servers are still listed.
 - **No Monitor tool usage detected:** Omit the Background Monitoring sub-section entirely.
 - **Hook script references run_in_background but doesn't use Monitor:** Still list it — the pattern suggests background process management even without explicit Monitor tool usage.
 - **Global mode:** Skip monitoring detection entirely (project-scoped feature).

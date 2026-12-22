@@ -74,7 +74,8 @@ mkdir -p "$c/plugins/cache/mkt/plug/1.0" "$c/skills/alpha" "$c/skills/Beta" "$c/
          .claude/skills/local-skill
 printf '{"hooks":{}}' > "$c/settings.json"            # no trailing newline
 printf '{"plugins":{}}\n' > "$c/plugins/installed_plugins.json"
-printf '{"mcpServers":{}}\n' > .claude/settings.json
+printf '{"hooks":{}}\n' > .claude/settings.json
+printf '{"mcpServers":{}}\n' > .mcp.json
 touch "$c/plugins/cache/mkt/plug/1.0/.orphaned_at" \
       "$c/projects/-p-one/memory/MEMORY.md" "$c/projects/-p-two/memory/notes.md"
 parity "full"
@@ -90,6 +91,13 @@ out="$(bash "$hook")"
 [[ "$out" == *hookSpecificOutput* ]]
 check "full: hook reports stale after a new skill is added" $?
 parity "full + new skill"
+
+bash "$hash_script" > .CLAUDE.inventory.hash
+printf '{"mcpServers":{"new":{"command":"npx"}}}\n' > .mcp.json
+out="$(bash "$hook")"
+[[ "$out" == *hookSpecificOutput* ]]
+check "full: hook reports stale after .mcp.json changes" $?
+parity "full + new MCP server"
 
 echo
 echo "$pass passed, $fail failed"

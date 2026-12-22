@@ -2,7 +2,7 @@
 
 **One file that answers "what is Claude Code actually running in this repo?"** A Claude Code plugin that finds every hook, skill, plugin, agent, MCP server, memory file and instruction file across all scopes. It tags each item as `installed`, `custom` or `blocked` and writes a single scannable inventory with a JSON sidecar. A session hook tells you when that inventory goes stale.
 
-[![Version](https://img.shields.io/badge/version-2.2.1-blue)](.claude-plugin/plugin.json)
+[![Version](https://img.shields.io/badge/version-2.3.0-blue)](.claude-plugin/plugin.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](https://code.claude.com/docs/en/plugins)
 [![Dependencies](https://img.shields.io/badge/runtime%20deps-none-lightgrey)](#tech-stack)
@@ -110,8 +110,9 @@ flowchart TD
 |-------|----------|--------------|------------|
 | **Global** | `~/.claude/` | `settings.json` (hooks, `enabledPlugins`, `effortLevel`, sandbox keys, `instructionFiles` mode), `plugins/installed_plugins.json`, `plugins/blocklist.json`, `skills/*/SKILL.md`, `keybindings.json`, `mcp-needs-auth-cache.json`, `scheduled-tasks/*/`, `CLAUDE.md` | Lowest for settings. Its hooks run first |
 | **Plugin-bundled** | Install path from `installed_plugins.json` | `skills/`, `agents/`, `commands/`, `hooks/hooks.json`, `.orphaned_at` markers | Hooks run after global hooks, in `enabledPlugins` order |
-| **Project** | `.claude/` | `settings.json` (hooks with matchers, `mcpServers`), `skills/*/SKILL.md`, `agents/*.md` | Overrides global settings. Its hooks run last |
+| **Project** | `.claude/` | `settings.json` (hooks with matchers), `skills/*/SKILL.md`, `agents/*.md` | Overrides global settings. Its hooks run last |
 | **Local** | `.claude/settings.local.json` | The **count** of `permissions.allow` entries only. The entries themselves are never listed | Highest (local > project > global) |
+| **MCP servers** | `~/.claude.json`, `.mcp.json` | Name, type and package, command or host. Env values, headers and arguments are never read into the report | Highest first: local, project, user |
 | **Memory** | `~/.claude/projects/<slug>/memory/` | `MEMORY.md` index and frontmatter of each memory file | Not applicable |
 | **Instructions** | Global, every ancestor directory, project root, subdirectories (≤ 3 levels) | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/AGENTS.md` | Set by the `instructionFiles` mode (see below) |
 
@@ -134,7 +135,7 @@ Managed (enterprise) settings and `--settings` overrides are **not** read.
 
 1. **Missing:** `.CLAUDE.inventory.md` does not exist.
 2. **Age:** the file is older than 24 hours. The script uses `stat -f %m` on macOS and `stat -c %Y` on Linux and Git Bash.
-3. **Config hash:** [`hooks/inventory-hash.sh`](hooks/inventory-hash.sh) computes an MD5 (`md5sum`, or `md5 -q` on macOS) over user and project settings, the plugin registry, and listings of skill directories, memory files, scheduled tasks and orphan markers. It is compared with `.CLAUDE.inventory.hash`. This catches a plugin install even when the inventory is only seconds old. The skill writes the stored hash with the same script, and its Python fallback is byte-identical, so the two sides cannot drift apart. [`tests/hash-parity.sh`](tests/hash-parity.sh) enforces that.
+3. **Config hash:** [`hooks/inventory-hash.sh`](hooks/inventory-hash.sh) computes an MD5 (`md5sum`, or `md5 -q` on macOS) over user and project settings, `.mcp.json`, the plugin registry, and listings of skill directories, memory files, scheduled tasks and orphan markers. It is compared with `.CLAUDE.inventory.hash`. This catches a plugin install even when the inventory is only seconds old. The skill writes the stored hash with the same script, and its Python fallback is byte-identical, so the two sides cannot drift apart. [`tests/hash-parity.sh`](tests/hash-parity.sh) enforces that.
 
 When a check hits, the hook prints a `hookSpecificOutput.additionalContext` message and Claude suggests regenerating. Regeneration stays a decision for the user or the model, never a side effect. On Windows, [`hooks/inventory.cmd`](hooks/inventory.cmd) is a polyglot: `cmd.exe` reads it as a batch file that starts Git Bash, while Bash treats the batch block as an ignored heredoc and `exec`s the script.
 
@@ -155,7 +156,7 @@ On top of this table, the skill resolves `@AGENTS.md` imports, ignoring code spa
 
 - **A prompt written like a spec.** `SKILL.md` defines every input path, every classification rule, the output templates for both Markdown and JSON, and **35 enumerated edge cases** (no git repo, no `.claude/`, first run, missing frontmatter, unavailable MCP server, …). Each one has a defined fallback instead of an error.
 - **A cheap, safe hook.** Staleness detection is plain Bash with no model call and no file writes. It *signals* and never *acts*.
-- **Versioned data contracts.** The inventory JSON is at `schemaVersion` 5 and the cross-project JSON at `schemaVersion` 2. Breaking changes are documented field by field (for example, `claudeMdScore` became `instructionFileScore` in 2.2, with no alias).
+- **Versioned data contracts.** The inventory JSON is at `schemaVersion` 6 and the cross-project JSON at `schemaVersion` 2. Breaking changes are documented field by field (for example, `claudeMdScore` became `instructionFileScore` in 2.2, with no alias).
 - **Change detection by set difference.** Items are keyed as `{name}:{scope}:{type}`, and memory files as `{filename}:memory:memory_file`. Additions and removals come from comparing the new keys against the previous JSON.
 - **Honest about uncertainty.** When Claude Code's behavior isn't documented (scope of the AGENTS.md plugin toggle, external imports, symlinked `AGENTS.md`), the output says `uncertain` instead of presenting a guess as fact.
 - **Privacy by default.** Local permission rules are counted, never listed. MCP auth state shows only server names and timestamps.
@@ -172,9 +173,9 @@ On top of this table, the skill resolves `@AGENTS.md` imports, ignoring code spa
 
 ```bash
 git clone https://github.com/z0rd0n88/claude-code-inventory.git
-mkdir -p ~/.claude/plugins/cache/local/inventory/2.2.1
+mkdir -p ~/.claude/plugins/cache/local/inventory/2.3.0
 cp -r claude-code-inventory/{.claude-plugin,commands,skills,hooks} \
-  ~/.claude/plugins/cache/local/inventory/2.2.1/
+  ~/.claude/plugins/cache/local/inventory/2.3.0/
 ```
 
 Then enable it in `~/.claude/settings.json`:
@@ -219,7 +220,7 @@ The skill also responds to plain requests such as *"list my automations"*, *"wha
 | File | Audience | Purpose |
 |------|----------|---------|
 | `.CLAUDE.inventory.md` | Humans | Scan everything at a glance |
-| `.CLAUDE.inventory.json` | Tools | Diffing, cross-project comparison, downstream scripts (`schemaVersion` 5) |
+| `.CLAUDE.inventory.json` | Tools | Diffing, cross-project comparison, downstream scripts (`schemaVersion` 6) |
 | `.CLAUDE.inventory.hash` | The hook | A freshness check without rescanning anything |
 
 ## Configuration
@@ -239,12 +240,14 @@ The `instructionFiles` mode is read only from user settings, as Claude Code does
 
 ```
 claude-code-inventory/
-├── .claude-plugin/plugin.json   # Plugin manifest (name, version 2.2.1, category)
+├── .claude-plugin/plugin.json   # Plugin manifest (name, version 2.3.0, category)
 ├── commands/
 │   ├── inventory.md             # /inventory: project mode
 │   ├── inventory-global.md      # /inventory-global: global mode
 │   └── inventory-compare.md     # /inventory-compare: cross-project matrix
-├── skills/inventory/SKILL.md    # The 7-phase generator spec (855 lines)
+├── skills/inventory/
+│   ├── SKILL.md                 # The 7-phase generator spec
+│   └── mcp-servers.py           # Lists MCP servers without printing credentials
 ├── hooks/
 │   ├── hooks.json               # Registers the SessionStart hook
 │   ├── inventory.sh             # Three-tier staleness detection
@@ -252,6 +255,7 @@ claude-code-inventory/
 │   └── inventory.cmd            # Polyglot Windows/Unix launcher
 ├── evals/evals.json             # 10 evaluation scenarios
 ├── tests/hash-parity.sh         # Regression tests for the staleness hash
+├── tests/mcp-servers.sh         # Tests for the MCP server list, including credential leaks
 ├── examples/sample-output.md    # A full generated inventory
 ├── .githooks/
 │   ├── pre-commit               # Refreshes ARCH.md on every commit
@@ -280,6 +284,8 @@ There is no automated runner yet. The `assertions` arrays are empty, and AGENTS.
 
 The staleness hook does have automated tests. `bash tests/hash-parity.sh` runs in a throwaway `HOME` and checks three things: the hash script and the Python fallback agree, the hook exits cleanly when optional directories are missing, and the hook stays quiet when the hash is current but reports stale after a config change.
 
+`bash tests/mcp-servers.sh` checks that MCP servers are read from the right files, in the right precedence, and that no credential is printed.
+
 ### Git hooks
 
 ```bash
@@ -300,6 +306,8 @@ python3 .githooks/gen_arch.py --check     # exit 1 if ARCH.md is stale (CI)
 - The hook only *detects* staleness. The first inventory must be generated by hand.
 - The hook only runs when `.git` is a **directory** in the working directory. Linked worktrees, where `.git` is a file, and sessions started in a subfolder are skipped.
 - The hash uses MD5, which is enough for change detection and is not meant for security.
+- The MCP server list covers `~/.claude.json` and `.mcp.json`. Servers from plugins, claude.ai connectors and managed settings are not listed.
+- Hiding credentials in settings values and hook commands is an instruction to the model, not code. Check a report before you share it.
 - MCP Auth State covers only servers listed in `~/.claude/mcp-needs-auth-cache.json`, currently the Claude.ai connectors.
 - Anthropic does not document how plugin-bundled `hooks/hooks.json` files load. They are inventoried as global hooks.
 
@@ -313,6 +321,7 @@ python3 .githooks/gen_arch.py --check     # exit 1 if ARCH.md is stale (CI)
 | 2.1 | Capabilities | Deferred tools, Monitor tracking, sandbox and security posture |
 | 2.2 | AGENTS.md | `AGENTS.md` discovery, active/inactive status, scoring the active file, compare column |
 | 2.2.1 | Fix | The hook no longer exits silently when optional `~/.claude` directories are missing; the hook and skill share one hash recipe, so a fresh inventory is no longer reported as stale |
+| 2.3.0 | MCP sources | MCP servers are read from `~/.claude.json` and `.mcp.json` instead of `settings.json`; user-scope servers are listed; credentials are kept out of the reports |
 
 Planned next ([`docs/FUTURE.md`](docs/FUTURE.md)): an opt-in permission audit, session usage patterns, a one-line install script, and marketplace distribution.
 

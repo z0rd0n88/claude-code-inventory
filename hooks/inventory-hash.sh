@@ -21,7 +21,8 @@ hash_stream() {
     # Config files: header, raw contents (if present), newline.
     for f in "$claude_dir/settings.json" \
              "$claude_dir/plugins/installed_plugins.json" \
-             ".claude/settings.json"; do
+             ".claude/settings.json" \
+             ".mcp.json"; do
         printf 'file:%s\n' "$f"
         [ -f "$f" ] && cat "$f"
         printf '\n'
