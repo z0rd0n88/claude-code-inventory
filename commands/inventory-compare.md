@@ -14,7 +14,8 @@ from the per-project or global inventory.
    - Verify each resolved path exists on disk before including
 4. Performance guard: if more than 50 non-worktree slugs exist, warn the user and process only the 50 most recently modified (by directory mtime)
 5. For each resolved project path that exists on disk:
-   - Read `<path>/.claude/settings.json` → count hooks (array length per event) and MCP servers (object key count)
+   - Read `<path>/.claude/settings.json` → count hooks (array length per event)
+   - Run `(cd "<path>" && python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/mcp-servers.py")` → count MCP servers whose `scope` is `project` or `local`. Do not open `.mcp.json` or `~/.claude.json` yourself: they can hold credentials
    - Glob `<path>/.claude/skills/*/SKILL.md` → count skills
    - Glob `<path>/.claude/agents/*.md` → count agents
    - Check which instruction files exist at the project root: `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/AGENTS.md`. If the project is the home directory, skip `.claude/CLAUDE.md` here: it is the global `~/.claude/CLAUDE.md`. Its `.claude/AGENTS.md` is `~/.claude/AGENTS.md`, which is uncertain (see the next step): when it is the active root file, append ` (uncertain)` to the project's Summary cell

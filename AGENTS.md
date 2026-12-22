@@ -4,7 +4,7 @@
 
 **claude-code-inventory** is a Claude Code plugin that auto-generates a unified inventory of all Claude Code automations (hooks, skills, plugins, agents, MCP servers) across global, project, and local scopes. It produces `.CLAUDE.inventory.md` (human-readable), `.CLAUDE.inventory.json` (machine-readable), and `.CLAUDE.inventory.hash` (staleness detection).
 
-**Version:** 2.2.1
+**Version:** 2.3.0
 **License:** MIT
 **Author:** z0rd0n88
 
@@ -72,6 +72,7 @@
 | Global  | `~/.claude/settings.json`, `~/.claude/plugins/installed_plugins.json`, `~/.claude/plugins/blocklist.json`, `~/.claude/skills/*/SKILL.md`, `~/.claude/mcp-needs-auth-cache.json`, `~/.claude/keybindings.json`, `~/.claude/CLAUDE.md`, `~/.claude/settings.json` (`instructionFiles` mode under `pluginConfigs`), `~/.claude/scheduled-tasks/*/`, `~/.claude/plugins/cache/` (orphan markers) |
 | Project | `.claude/settings.json`, `.claude/skills/*/SKILL.md`, `.claude/agents/*.md`, `CLAUDE.md` / `AGENTS.md` / `CLAUDE.local.md` / `.claude/CLAUDE.md` / `.claude/AGENTS.md` (root and ancestor directories), `**/CLAUDE.md`, `**/AGENTS.md`, `**/CLAUDE.local.md` (subdirectories) |
 | Local   | `.claude/settings.local.json` (permission count only) |
+| MCP     | `~/.claude.json`, `.mcp.json` (through `skills/inventory/mcp-servers.py`, which prints no credentials) |
 | Memory  | `~/.claude/projects/<slug>/memory/MEMORY.md`, `~/.claude/projects/<slug>/memory/*.md` |
 
 ## Development Guide
